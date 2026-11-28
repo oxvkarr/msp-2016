@@ -1101,26 +1101,6 @@ const registrationAssetAlias = (cleanPath) => {
     if (normalized === 'swf/bottoms/nickelodeon_2015_maletopred_mf.swf') {
         return 'swf/stuff/nickelodeon_2015_maletopred_mf.swf';
     }
-    if (normalized === 'swf/hair/hair_2.swf') {
-        return 'swf/world/shopicons/hair.swf';
-    }
-    if (normalized === 'swf/hair/hair_male.swf') {
-        return 'swf/world/shopicons/hair_male.swf';
-    }
-    if (normalized === 'swf/footwear/shoes.swf') {
-        return 'swf/world/shopicons/shoes.swf';
-    }
-    if (normalized === 'swf/footwear/shoes_male.swf') {
-        return 'swf/world/shopicons/shoes_male.swf';
-    }
-    const dragonboneEyeMatch = normalized.match(/^swf\/faceparts\/eyes\/([^/]+)\/texture\.swf$/);
-    if (dragonboneEyeMatch) {
-        return `swf/dragonbone_faceparts/eyes/${dragonboneEyeMatch[1]}/texture.swf`;
-    }
-    const dragonboneEyeShadowMatch = normalized.match(/^swf\/faceparts\/eyeshadow\/([^/]+)\/texture\.swf$/);
-    if (dragonboneEyeShadowMatch) {
-        return `swf/dragonbone_faceparts/eyeshadow/${dragonboneEyeShadowMatch[1]}/texture.swf`;
-    }
     return null;
 };
 
