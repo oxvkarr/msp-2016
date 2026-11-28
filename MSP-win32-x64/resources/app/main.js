@@ -5,7 +5,6 @@ try { require('dotenv').config({ path: path.join(__dirname, '.env') }); } catch 
 
 const flashPath = path.join(__dirname, 'pepflashplayer.dll');
 const debugLogPath = path.join(__dirname, 'msp-debug.log');
-const LOCAL_BASE_URL = 'http://127.0.0.1';
 const PLAY_PARAMS = 'country=pl&locale=pl_PL&language=pl&selectedLocale=pl_PL&server=pl&domain=pl';
 const exeName = path.basename(process.execPath || '').toLowerCase();
 const isDebugMode = process.argv.includes('--debug') || process.env.MSP_DEBUG === '1' || exeName.includes('debug');
@@ -13,12 +12,21 @@ const useFiddlerProxy = process.argv.includes('--fiddler') || process.env.MSP_FI
 const fiddlerProxy = process.env.MSP_FIDDLER_PROXY || '127.0.0.1:8888';
 const fiddlerBaseUrl = (process.env.MSP_FIDDLER_BASE_URL || 'http://ipv4.fiddler').replace(/\/+$/, '');
 const TERMS_VERSION = 'msp-private-server-2026-05-09';
+const desktopPort = useFiddlerProxy ? null : (isDebugMode ? 28160 : 28161);
+const LOCAL_BASE_URL = desktopPort ? 'http://127.0.0.1:' + desktopPort : 'http://127.0.0.1';
 
 process.env.MSP_DEBUG = isDebugMode ? '1' : '0';
 process.env.MSP_ACCEPT_TERMS = isDebugMode ? '1' : (process.env.MSP_ACCEPT_TERMS || '0');
 
+if (desktopPort) {
+    process.env.MSP_PORT = String(desktopPort);
+    process.env.MSP_BIND_HOST = '127.0.0.1';
+    process.env.PUBLIC_WS_URL ||= LOCAL_BASE_URL;
+}
+
 require('./app');
 const localHostRules = [
+    ...(desktopPort ? ['MAP localhost 127.0.0.1', 'MAP 127.0.0.1 127.0.0.1'] : []),
     'MAP 127.0.0.1translations 127.0.0.1',
     'MAP 127.0.0.1localization 127.0.0.1',
     'MAP 127.0.0.1dictionaries 127.0.0.1',
@@ -44,7 +52,7 @@ const localHostRules = [
     'MAP assets.mspcdns.com 127.0.0.1',
     'MAP locales.mspcdns.com 127.0.0.1',
     'MAP mspcdns.com 127.0.0.1'
-].join(', ');
+].map((rule) => desktopPort ? rule + ':' + desktopPort : rule).join(', ');
 
 app.commandLine.appendSwitch('ppapi-flash-path', flashPath);
 app.commandLine.appendSwitch('ppapi-flash-version', '32.0.0.465');

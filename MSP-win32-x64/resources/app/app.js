@@ -3454,8 +3454,9 @@ app.use((req, res) => {
     log(`[MISS] ${req.method} ${req.url}`);
     res.status(404).type('text/plain').send(`Missing local file/route: ${req.url}`);
 });
+const bindHost = process.env.MSP_BIND_HOST === '127.0.0.1' ? '127.0.0.1' : '0.0.0.0';
 const startServer = (port) => {
-    app.listen(port, '0.0.0.0', () => {
+    app.listen(port, bindHost, () => {
         log(`Serwer czeka na porcie ${port}...`);
     }).on('error', (err) => {
         if (err.code === 'EADDRINUSE') {
@@ -3563,6 +3564,13 @@ const preloadSwfAssets = async () => {
 
 const start = async () => {
     db = await loadDb();
+    if (bindHost === '127.0.0.1' && configuredPort && useRemoteGateway) {
+        writeServerPid();
+        startServer(Number(configuredPort));
+        void warmRemoteGateway().then(preloadSwfAssets)
+            .catch((err) => log('[BACKGROUND STARTUP FAIL] ' + err.message));
+        return;
+    }
     await warmRemoteGateway();
     await preloadSwfAssets();
     writeServerPid();
