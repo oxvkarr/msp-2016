@@ -1611,7 +1611,7 @@ const soapRegisterNewUserDataXml = () => {
         + node('y', 0)
         + `</ActorClothesRel>`;
 
-    const eye = face('Eye', 'EyeId', 2, 'eyes_boynextdoor_2013/texture', '0x3a6eb5', 2);
+    const eye = face('Eye', 'EyeId', 2, 'female_eyes_2', '0x3a6eb5', 2);
     const nose = face('Nose', 'NoseId', 4, 'nose_3', '', 2);
     const mouth = face('Mouth', 'MouthId', 4, 'male_mouth_1', 'skincolor,0xb64254', 2);
     const eyeShadow = face('EyeShadow', 'EyeShadowId', 0, 'eyeshadow_femalestar_2013/texture', '0xffffff', 3);
@@ -2260,14 +2260,14 @@ const registerNewUserData = () => {
     const rels = starterClothes();
     const data = typed(REGISTER_NEW_USER_DATA_ALIAS, {
         eyes: [
-            facePart('Eye', 'EyeId', 1, 'eyes_girlnextdoor_2013/texture', '0x5b351c'),
-            facePart('Eye', 'EyeId', 2, 'eyes_boynextdoor_2013/texture', '0x5b351c'),
-            facePart('Eye', 'EyeId', 3, 'eyes_moviestar_2013/texture', '0x3a6eb5'),
-            facePart('Eye', 'EyeId', 4, 'eyes_theman_2013/texture', '0x2d251c')
+            facePart('Eye', 'EyeId', 1, 'female_eyes_2', '0x5b351c'),
+            facePart('Eye', 'EyeId', 2, 'female_eyes_2', '0x5b351c'),
+            facePart('Eye', 'EyeId', 3, 'eyes_1', '0x3a6eb5'),
+            facePart('Eye', 'EyeId', 4, 'eyes_1', '0x2d251c')
         ],
         noses: [
-            facePart('Nose', 'NoseId', 1, 'nose_1', '', REG_NEW_USER_FEMALE),
-            facePart('Nose', 'NoseId', 4, 'nose_3', '', REG_NEW_USER_MALE)
+            facePart('Nose', 'NoseId', 1, 'nose_2', '', REG_NEW_USER_FEMALE),
+            facePart('Nose', 'NoseId', 4, 'nose_4', '', REG_NEW_USER_MALE)
         ],
         mouths: [
             facePart('Mouth', 'MouthId', 1, 'female_mouth_1', 'skincolor,0xd45a6a', REG_NEW_USER_FEMALE),
