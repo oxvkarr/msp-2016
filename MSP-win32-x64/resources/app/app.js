@@ -19,7 +19,7 @@ const serverPidPath = path.join(__dirname, 'msp-server.pid');
 const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI || '';
 const mongoDbName = process.env.MONGODB_DB || 'msp_2016';
 const mongoStateCollection = process.env.MONGODB_STATE_COLLECTION || 'state';
-const defaultRemoteAssetBaseUrl = 'https://pub-2ec8e3c2f0a24e46ab1defac06482eb3.r2.dev';
+const defaultRemoteAssetBaseUrl = 'https://pub-2ec8e3c2f0a24e46ab1defac06482eb3.r2.dev/2016';
 const officialMspAssetBaseUrl = (process.env.MSPCDN_ASSET_BASE_URL || 'https://assets.mspcdns.com/msp/103.1.40').replace(/\/+$/, '');
 const legacyMspAssetBaseUrl = 'http://cdn.moviestarplanet.com';
 const defaultRemoteGatewayUrl = 'https://msp-2016-api.onrender.com';
@@ -78,7 +78,7 @@ const buildFlashVars = (baseUrl = '/', wsUrl = '/') => {
     return [
         startupParams,
         `resourceModuleUrl=${encodeURIComponent(`swf/locales/${forcedLocalePath}_resourcemodule.swf?v=Main_20161102_160430`)}`,
-        'swfVer=Main_20161102_160430',
+        'swfVer=main_20161102_160430',
         'translationsVersion=2016112_16431',
         `newWsPath=${encodeURIComponent(cleanWs)}`,
         `wsPath=${encodeURIComponent(cleanWs)}`,
@@ -406,13 +406,13 @@ const fallbackPlayHtml = (req) => {
     </style>
 </head>
 <body>
-    <object id="msp" type="application/x-shockwave-flash" data="/Main_20161102_160430.swf?${startupParams}">
-        <param name="movie" value="/Main_20161102_160430.swf?${startupParams}">
+    <object id="msp" type="application/x-shockwave-flash" data="/main_20161102_160430.swf?${startupParams}">
+        <param name="movie" value="/main_20161102_160430.swf?${startupParams}">
         <param name="allowScriptAccess" value="always">
         <param name="allowFullScreen" value="true">
         <param name="wmode" value="direct">
         <param name="flashvars" value="${flashVars}">
-        <embed src="/Main_20161102_160430.swf?${startupParams}" allowScriptAccess="always" allowFullScreen="true" wmode="direct" flashvars="${flashVars}">
+        <embed src="/main_20161102_160430.swf?${startupParams}" allowScriptAccess="always" allowFullScreen="true" wmode="direct" flashvars="${flashVars}">
     </object>
     <div id="debug-console">
         <header id="debug-drag">
@@ -1283,16 +1283,16 @@ app.get(/^\/(?:MSP_alpha_blob_)?lookdata_[0-9_]+$/i, (req, res) => {
     res.type('application/octet-stream').send(lookDataPayload());
 });
 
-app.get(/^\/Main_20161102_160430\.swf$/i, async (req, res, next) => {
+app.get(/^\/main_20161102_160430\.swf$/i, async (req, res, next) => {
     // Main tez bierzemy najpierw z publicznego R2, dopiero potem z lokalnego public/.
-    if (await serveRemoteAsset(req, res, 'Main_20161102_160430.swf')) {
+    if (await serveRemoteAsset(req, res, 'main_20161102_160430.swf')) {
         return;
     }
     if (await serveRemoteAsset(req, res, 'main_20161102_160430.swf')) {
         return;
     }
     const fileCandidates = [
-        path.join(publicPath, 'Main_20161102_160430.swf'),
+        path.join(publicPath, 'main_20161102_160430.swf'),
         path.join(publicPath, 'main_20161102_160430.swf')
     ];
     const filePath = fileCandidates.find((candidate) => fs.existsSync(candidate));
@@ -1303,13 +1303,12 @@ app.get(/^\/Main_20161102_160430\.swf$/i, async (req, res, next) => {
     next();
 });
 
-app.get(/^\/+main_20161102_160430\.swf$/i, async (req, res, next) => {
-    if (await serveRemoteAsset(req, res, 'Main_20161102_160430.swf')) {
+app.get(/^\/msp2016-main\.swf$/i, async (req, res, next) => {
+    if (await serveRemoteAsset(req, res, 'msp2016-main.swf')) {
         return;
     }
-    if (await serveRemoteAsset(req, res, 'main_20161102_160430.swf')) {
+    if (await serveRemoteAsset(req, res, 'msp2016-main.swf')) {
         return;
-    }
     next();
 });
 
@@ -3393,7 +3392,7 @@ app.get('/getConfig', (req, res) => {
     const baseUrl = requestBaseUrl(req);
     res.json({
         "version": 5,
-        "swfUrl": `${baseUrl}Main_20161102_160430.swf`,
+        "swfUrl": `${baseUrl}main_20161102_160430.swf`,
         "basePath": baseUrl,
         "cdnPath": baseUrl,
         "assetConfigUrl": `${baseUrl}assetconfig.json`,
@@ -3574,3 +3573,25 @@ start().catch((err) => {
     log(`[START] Nie udalo sie uruchomic serwera: ${err.stack || err.message}`);
     process.exitCode = 1;
 });
+
+// Obsługa stanu po-ładowaniu głównego SWF przez klienta Flash
+// Gra ładuje się przez ok. 3-5 sekund, po czym powinna przejść do ekranu głównego
+// Jeśli po tym czasie nie ma sygnału inicjalizacji, pokazujemy komunikat i kontynuujemy
+const POST_LOAD_TIMEOUT = 8000; // 8 sekund na inicjalizację
+const postLoadStart = Date.now();
+
+window.addEventListener('message', (event) => {
+    // Komunikacja z Flash przy próbie inicjalizacji
+    if (event.data && event.data.type === 'game-initialized') {
+        const duration = Date.now() - postLoadStart;
+        log(`[POST_LOAD] Gra zainicjalizowana po ${duration}ms`);
+        clearTimeout(postLoadTimer);
+    }
+});
+
+const postLoadTimer = setTimeout(() => {
+    const duration = Date.now() - postLoadStart;
+    log(`[POST_LOAD] Czas oczekiwania upłynął po ${duration}ms - gra może nadal ładować się w tle`);
+    // Nie usuwamy tutaj - gra może ładować zasoby w tle
+    // Można tu dodać próbę połączenia z API na potrzeby stanu początkowego
+}, POST_LOAD_TIMEOUT);
