@@ -3,6 +3,8 @@ Unicode true
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
+!insertmacro GetParameters
+!insertmacro GetOptions
 
 !ifndef OUTDIR
   !define OUTDIR "..\dist"
@@ -11,10 +13,11 @@ Unicode true
 !define APP_NAME "MSP 2016"
 !define APP_EXE "MSP.exe"
 !define APP_VERSION "1.0.0"
+; Brak domyslnego publicznego adresu: archiwum klienta jest prywatne.
+; Zrodlo (kolejnosc): /URL=<adres> z linii polecen, albo plik MSP-2016-Slim-win64.7z obok instalatora.
 !ifndef APP_URL
-  !define APP_URL "https://github.com/oxvkarr/msp-2016/releases/latest/download/MSP-2016-Slim-win64.7z"
+  !define APP_URL ""
 !endif
-!define PROJECT_URL "https://github.com/oxvkarr/msp-2016"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MSP2016"
 
 Name "${APP_NAME}"
@@ -31,11 +34,9 @@ ShowUninstDetails show
 !define MUI_ICON "${__FILEDIR__}\msp.ico"
 !define MUI_UNICON "${__FILEDIR__}\msp.ico"
 !define MUI_WELCOMEPAGE_TITLE "Instalacja MSP 2016"
-!define MUI_WELCOMEPAGE_TEXT "Instalator pobierze najnowsza wersje klienta MSP 2016 (ok. 60-80 MB) i zainstaluje ja w wybranym folderze.$\r$\n$\r$\nZamknij gre przed instalacja.$\r$\n$\r$\nKliknij Dalej, aby kontynuowac."
+!define MUI_WELCOMEPAGE_TEXT "Instalator zainstaluje klienta MSP 2016 (ok. 60-80 MB) w wybranym folderze. Konta i postepy sa przechowywane na serwerze.$\r$\n$\r$\nZamknij gre przed instalacja.$\r$\n$\r$\nKliknij Dalej, aby kontynuowac."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Uruchom MSP 2016"
-!define MUI_FINISHPAGE_LINK "Projekt na GitHubie"
-!define MUI_FINISHPAGE_LINK_LOCATION "${PROJECT_URL}"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -57,9 +58,24 @@ Section "MSP 2016" SecInstall
     File /oname=$PLUGINSDIR\install.ps1 "${__FILEDIR__}\install.ps1"
     File /oname=$PLUGINSDIR\7zr.exe "${__FILEDIR__}\7zr.exe"
 
-    DetailPrint "Pobieranie najnowszej wersji MSP 2016..."
-    DetailPrint "To moze potrwac kilka minut (ok. 60 MB)."
-    nsExec::ExecToStack 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\install.ps1" -Url "${APP_URL}" -OutDir "$INSTDIR" -SevenZip "$PLUGINSDIR\7zr.exe"'
+    ; Zrodlo archiwum: /URL= -> plik obok instalatora -> APP_URL z kompilacji
+    ${GetParameters} $R0
+    ${GetOptions} $R0 "/URL=" $R1
+    StrCpy $R2 "$EXEDIR\MSP-2016-Slim-win64.7z"
+    ${If} $R1 == ""
+        ${If} ${FileExists} "$R2"
+            StrCpy $R1 "$R2"
+        ${Else}
+            StrCpy $R1 "${APP_URL}"
+        ${EndIf}
+    ${EndIf}
+    ${If} $R1 == ""
+        MessageBox MB_ICONSTOP|MB_OK "Brak zrodla klienta.$\r$\n$\r$\nUmiesc plik MSP-2016-Slim-win64.7z obok instalatora albo uruchom: MSP-2016-Setup.exe /URL=<adres archiwum>"
+        Abort
+    ${EndIf}
+
+    DetailPrint "Instalacja klienta MSP 2016..."
+    nsExec::ExecToStack 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\install.ps1" -Url "$R1" -OutDir "$INSTDIR" -SevenZip "$PLUGINSDIR\7zr.exe"'
     Pop $0
     Pop $1
 

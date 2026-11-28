@@ -8,6 +8,13 @@ const { Writable } = require('stream');
 const amfjs = require('amfjs');
 const { MongoClient } = require('mongodb');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
+// Konfiguracja per-uzytkownik (tokeny, adresy) - poza katalogiem instalacji i poza instalatorem:
+// %APPDATA%\MSP 2016\client.env  (jeden plik na komputer, tworzony recznie raz).
+try {
+    const userCfgDir = process.env.APPDATA ? path.join(process.env.APPDATA, 'MSP 2016') : '';
+    if (userCfgDir) require('dotenv').config({ path: path.join(userCfgDir, 'client.env'), override: false });
+} catch (_) {}
+const remoteAssetToken = process.env.REMOTE_ASSET_TOKEN || '';
 const app = express();
 
 const publicPath = path.join(__dirname, 'public');
@@ -866,10 +873,18 @@ const sendEmptySwfAsset = (req, res) => {
     res.type('application/x-shockwave-flash').send(emptySwfPayload);
 };
 
+const assetRequestOptions = (url) => {
+    const headers = {};
+    if (remoteAssetToken && String(url).startsWith(remoteAssetBaseUrl)) {
+        headers['X-Asset-Token'] = remoteAssetToken; // token nigdy nie trafia do zewnetrznych hostow
+    }
+    return { headers };
+};
+
 const downloadRemoteAsset = (url, destination) => new Promise((resolve, reject) => {
     const client = url.startsWith('https:') ? https : http;
     fs.mkdirSync(path.dirname(destination), { recursive: true });
-    const request = client.get(url, (response) => {
+    const request = client.get(url, assetRequestOptions(url), (response) => {
         if (response.statusCode >= 300 && response.statusCode < 400 && response.headers.location) {
             response.resume();
             downloadRemoteAsset(new URL(response.headers.location, url).toString(), destination).then(resolve, reject);
@@ -898,7 +913,7 @@ const downloadRemoteAsset = (url, destination) => new Promise((resolve, reject) 
 
 const pipeRemoteAsset = (url, res, cleanPath) => new Promise((resolve, reject) => {
     const client = url.startsWith('https:') ? https : http;
-    const request = client.get(url, (response) => {
+    const request = client.get(url, assetRequestOptions(url), (response) => {
         if (response.statusCode >= 300 && response.statusCode < 400 && response.headers.location) {
             response.resume();
             pipeRemoteAsset(new URL(response.headers.location, url).toString(), res, cleanPath).then(resolve, reject);

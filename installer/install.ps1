@@ -18,7 +18,10 @@ try {
     Write-Host "Pobieranie: $Url"
 
     $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
-    if ($curl) {
+    if (Test-Path -LiteralPath $Url -PathType Leaf) {
+        # Lokalne archiwum obok instalatora (instalacja offline / prywatna dystrybucja).
+        Copy-Item -LiteralPath $Url -Destination $archive -Force
+    } elseif ($curl) {
         & $curl.Source -L --fail --retry 3 --silent --show-error -o $archive $Url
         if ($LASTEXITCODE -ne 0) {
             throw "curl zakonczyl sie kodem $LASTEXITCODE"
