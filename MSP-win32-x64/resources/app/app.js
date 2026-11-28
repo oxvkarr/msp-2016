@@ -24,6 +24,10 @@ const officialMspAssetBaseUrl = (process.env.MSPCDN_ASSET_BASE_URL || 'https://a
 const legacyMspAssetBaseUrl = 'http://cdn.moviestarplanet.com';
 const defaultRemoteGatewayUrl = 'https://msp-2016-api.onrender.com';
 const remoteAssetBaseUrl = (process.env.REMOTE_ASSET_BASE_URL || defaultRemoteAssetBaseUrl).replace(/\/+$/, '');
+// The configured R2 bucket also holds legacy outfit files referenced by the catalog.
+const sharedClothingBaseUrl = /\/2016$/.test(remoteAssetBaseUrl)
+    ? remoteAssetBaseUrl.replace(/\/2016$/, '/2010')
+    : '';
 const remoteAssetCacheEnabled = process.env.REMOTE_ASSET_CACHE === '1';
 const remoteGatewayUrl = (process.env.REMOTE_GATEWAY_URL || defaultRemoteGatewayUrl).replace(/\/+$/, '');
 const remoteGatewayTimeoutMs = Number(process.env.REMOTE_GATEWAY_TIMEOUT_MS || 15000);
@@ -37,11 +41,6 @@ const isCreateNewUserMethod = (method) => /MovieStarPlanet\.WebService\.User\.(A
 // Dodajemy nową linię dla logowania:
 const isLoginMethod = (method) => /MovieStarPlanet\.WebService\.User\.(AMFUserServiceWeb|AMFUserService)\.Login$/i.test(method || '');
 
-const shouldProxyRemoteGateway = (method) => {
-    // Wszystkie operacje AMF dotyczace kont, postaci i rozgrywki ida do centralnego API.
-    // Lokalny serwer obsluguje tylko Flash, assety i pliki statyczne.
-    return true;
-};
 const configuredPort = process.env.PORT || process.env.MSP_PORT || '';
 const requirePersistentAccounts = process.env.RENDER === 'true' || (isServerOnly && Boolean(process.env.PORT));
 let mongoStatus = 'starting';
@@ -83,6 +82,9 @@ const buildFlashVars = (baseUrl = '/', wsUrl = '/') => {
         `newWsPath=${encodeURIComponent(cleanWs)}`,
         `wsPath=${encodeURIComponent(cleanWs)}`,
         `wspath=${encodeURIComponent(cleanWs)}`,
+        `baseURL=${encodeURIComponent(cleanBase)}`,
+        `cdnBasePath=${encodeURIComponent(cleanBase)}`,
+        `webserverPath=${encodeURIComponent(cleanWs)}`,
         `basePath=${encodeURIComponent(cleanBase)}`,
         `basepath=${encodeURIComponent(cleanBase)}`,
         `cdnLocalPath=${encodeURIComponent(cleanBase)}`,
@@ -1173,6 +1175,10 @@ const serveRemoteAsset = async (req, res, cleanPath) => {
         `${officialMspAssetBaseUrl}/${cleanPath.toLowerCase()}${query}`
     ] : [];
 
+    const clothingPaths = /^swf\/(?:hair|tops|bottoms|footwear)\/[^/]+\.swf$/i.test(cleanPath)
+        ? Array.from(new Set([cleanPath, cleanPath.toLowerCase()]))
+        : [];
+
     const candidates = [
         ...legacyMspAssetCandidates(cleanPath, query),
         ...(aliasPath ? [
@@ -1181,6 +1187,10 @@ const serveRemoteAsset = async (req, res, cleanPath) => {
         ] : []),
         `${remoteAssetBaseUrl}/${cleanPath}${query}`,
         `${remoteAssetBaseUrl}/${cleanPath.toLowerCase()}${query}`,
+        ...(sharedClothingBaseUrl
+            ? clothingPaths.map((assetPath) => `${sharedClothingBaseUrl}/${assetPath}${query}`)
+            : []),
+        ...clothingPaths.map((assetPath) => `${legacyMspAssetBaseUrl}/${assetPath}${query}`),
         ...officialAssetCandidates
     ];
 
@@ -1307,8 +1317,6 @@ app.get(/^\/msp2016-main\.swf$/i, async (req, res, next) => {
     if (await serveRemoteAsset(req, res, 'msp2016-main.swf')) {
         return;
     }
-    if (await serveRemoteAsset(req, res, 'msp2016-main.swf')) {
-        return;
     next();
 });
 
@@ -3379,10 +3387,11 @@ app.all('/Gateway.aspx', async (req, res) => {
         /^(Login2?|CreateNewUser(?:Old)?|SaveBirthInfoWithTicket)$/i.test(methodLeaf(method))) {
         return res.status(503).set('Cache-Control', 'no-store').json({ error: 'accounts_unavailable' });
     }
-    if (proxyRealMspApiRequest(req, res, method, (reason) => handleLocalGatewayRequest(req, res, reason))) {
+    if (useRemoteGateway) {
+        proxyGatewayRequest(req, res, method);
         return;
     }
-    if (shouldProxyRemoteGateway(method) && proxyGatewayRequest(req, res, method, (reason) => handleLocalGatewayRequest(req, res, reason))) {
+    if (proxyRealMspApiRequest(req, res, method, (reason) => handleLocalGatewayRequest(req, res, reason))) {
         return;
     }
     await handleLocalGatewayRequest(req, res);
@@ -3574,24 +3583,3 @@ start().catch((err) => {
     process.exitCode = 1;
 });
 
-// Obsługa stanu po-ładowaniu głównego SWF przez klienta Flash
-// Gra ładuje się przez ok. 3-5 sekund, po czym powinna przejść do ekranu głównego
-// Jeśli po tym czasie nie ma sygnału inicjalizacji, pokazujemy komunikat i kontynuujemy
-const POST_LOAD_TIMEOUT = 8000; // 8 sekund na inicjalizację
-const postLoadStart = Date.now();
-
-window.addEventListener('message', (event) => {
-    // Komunikacja z Flash przy próbie inicjalizacji
-    if (event.data && event.data.type === 'game-initialized') {
-        const duration = Date.now() - postLoadStart;
-        log(`[POST_LOAD] Gra zainicjalizowana po ${duration}ms`);
-        clearTimeout(postLoadTimer);
-    }
-});
-
-const postLoadTimer = setTimeout(() => {
-    const duration = Date.now() - postLoadStart;
-    log(`[POST_LOAD] Czas oczekiwania upłynął po ${duration}ms - gra może nadal ładować się w tle`);
-    // Nie usuwamy tutaj - gra może ładować zasoby w tle
-    // Można tu dodać próbę połączenia z API na potrzeby stanu początkowego
-}, POST_LOAD_TIMEOUT);
