@@ -43,6 +43,8 @@ const shouldProxyRemoteGateway = (method) => {
     return false;
 };
 const configuredPort = process.env.PORT || process.env.MSP_PORT || '';
+const requirePersistentAccounts = process.env.RENDER === 'true' || (isServerOnly && Boolean(process.env.PORT));
+let mongoStatus = 'starting';
 const normalizeLocaleCode = (value) => {
     const parts = String(value || 'pl_PL').replace('-', '_').split('_');
     const language = (parts[0] || 'pl').toLowerCase();
@@ -116,7 +118,7 @@ const safeDumpName = (value) => String(value || 'unknown')
     .slice(0, 80) || 'unknown';
 
 const dumpAmfExchange = (method, requestBody, responseBody, meta = {}) => {
-    if (!isDebugMode) return;
+    if (!isDebugMode || requirePersistentAccounts) return;
     try {
         fs.mkdirSync(amfDumpPath, { recursive: true });
         amfDumpCounter += 1;
@@ -2876,6 +2878,7 @@ const loadJsonDb = () => {
 
 const loadMongoDb = async () => {
     if (!mongoUri) {
+        mongoStatus = 'missing_credentials';
         log('[DB] MONGODB_URI nie ustawione, uzywam pamieci RAM');
         return null;
     }
@@ -2887,23 +2890,33 @@ const loadMongoDb = async () => {
         await mongoClient.connect();
         mongoDatabase = mongoClient.db(mongoDbName);
         const collection = mongoDatabase.collection(mongoStateCollection);
-        let document = await collection.findOne({ _id: 'main' });
+        const document = await collection.findOneAndUpdate(
+            { _id: 'main' },
+            { $setOnInsert: defaultDb() },
+            { upsert: true, returnDocument: 'after' }
+        );
+        if (!document.value) throw new Error('MongoDB state unavailable');
 
-        if (!document) {
-            document = Object.assign({ _id: 'main' }, defaultDb());
-            await collection.insertOne(document);
-            log(`[DB] Utworzono baze MongoDB: ${mongoDbName}.${mongoStateCollection}`);
-        }
-
-        const { _id, ...storedState } = document;
+        const { _id, ...storedState } = document.value;
         const state = ensureDbShape(storedState);
-        await collection.updateOne({ _id: 'main' }, { $set: state }, { upsert: true });
+        mongoStatus = 'connected';
         dbSource = 'mongodb';
         log(`[DB] Polaczono z MongoDB: ${mongoDbName}.${mongoStateCollection} (${state.catalog.clothes.length} ubran)`);
         return state;
     } catch (err) {
         dbSource = 'memory';
-        log(`[DB] MongoDB niedostepne (${err.message}), uzywam pamieci RAM`);
+        if (err.code === 18 || err.code === 13 || err.code === 8000 && /auth/i.test(err.message)) {
+            mongoStatus = 'database_authentication_or_permissions';
+        } else if (err.name === 'MongoParseError') {
+            mongoStatus = 'invalid_connection_string';
+        } else if (err.code === 'ENOTFOUND' || err.code === 'ECONNREFUSED' && err.syscall === 'querySrv') {
+            mongoStatus = 'dns_resolution_failed';
+        } else if (err.name === 'MongoServerSelectionError') {
+            mongoStatus = 'database_unreachable';
+        } else {
+            mongoStatus = 'database_initialization_failed';
+        }
+        console.warn('[DB] MongoDB unavailable:', mongoStatus);
         if (mongoClient) {
             await mongoClient.close().catch(() => {});
         }
@@ -3317,7 +3330,7 @@ const getAmfResultForMethod = async (method, args = []) => {
 
     const actorRecord = userRecord && (userRecord.actor || userRecord.Actor || userRecord);
 
-    log(`[BIRTH INFO] ticket=${ticket.slice(0, 30)} actor=${actorRecord ? (actorRecord.name || actorRecord.Name || actorRecord.actorId || actorRecord.ActorId) : 'not-found'}`);
+    log(`[BIRTH INFO] actorResolved=${Boolean(actorRecord)}`);
 
     return createNewUserStatus(actorRecord);
 }
@@ -3340,10 +3353,10 @@ const handleLocalGatewayRequest = async (req, res, fallbackReason = '') => {
     log(`[AMF] ${req.method} /Gateway.aspx method=${method} body=${size} bytes response=${responseUri}`);
     if (envelope && envelope.messages[0]) {
         try {
-            log(`[AMF BODY] target=${envelope.messages[0].target} length=${envelope.messages[0].body.length} hex=${envelope.messages[0].body.slice(0, 32).toString('hex')}`);
+            log(`[AMF BODY] target=${envelope.messages[0].target} length=${envelope.messages[0].body.length}`);
             const decodedBody = decodeAmfjsBody(envelope.messages[0].body);
             decodedArgs = Array.isArray(decodedBody) ? decodedBody : [];
-            log(`[AMF DECODE] target=${envelope.messages[0].target} args=${previewValue(decodedBody)}`);
+            log(`[AMF DECODE] target=${envelope.messages[0].target} argCount=${decodedArgs.length}`);
         } catch (err) {
             log(`[AMF DECODE MISS] target=${envelope.messages[0].target} error=${err.message}`);
         }
@@ -3389,6 +3402,10 @@ const handleLocalGatewayRequest = async (req, res, fallbackReason = '') => {
 
 app.all('/Gateway.aspx', async (req, res) => {
     const method = req.query.method || '';
+    if (requirePersistentAccounts && !mongoDatabase &&
+        /^(Login2?|CreateNewUser(?:Old)?|SaveBirthInfoWithTicket)$/i.test(methodLeaf(method))) {
+        return res.status(503).set('Cache-Control', 'no-store').json({ error: 'accounts_unavailable' });
+    }
     if (proxyRealMspApiRequest(req, res, method, (reason) => handleLocalGatewayRequest(req, res, reason))) {
         return;
     }
@@ -3420,6 +3437,7 @@ app.get('/api/db/status', (req, res) => {
         source: dbSource,
         mongoConnected: useRemoteGateway || Boolean(mongoClient && mongoDatabase),
         remoteGateway: useRemoteGateway ? remoteGatewayUrl : '',
+        mongoStatus,
         mongoDbName,
         mongoStateCollection,
         clothes: db.catalog && Array.isArray(db.catalog.clothes) ? db.catalog.clothes.length : 0,
