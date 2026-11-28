@@ -1,7 +1,6 @@
 const { app, BrowserWindow, dialog, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { execFileSync } = require('child_process');
 
 const flashPath = path.join(__dirname, 'pepflashplayer.dll');
 const debugLogPath = path.join(__dirname, 'msp-debug.log');
@@ -17,27 +16,6 @@ const TERMS_VERSION = 'msp-private-server-2026-05-09';
 process.env.MSP_DEBUG = isDebugMode ? '1' : '0';
 process.env.MSP_ACCEPT_TERMS = isDebugMode ? '1' : (process.env.MSP_ACCEPT_TERMS || '0');
 
-const stopStaleLocalServers = () => {
-    if (process.platform !== 'win32' || !isDebugMode) return;
-
-    const script = [
-        '$ErrorActionPreference = "SilentlyContinue"',
-        '$owners = Get-NetTCPConnection -LocalPort 80,1600 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique',
-        'foreach ($owner in $owners) { if ($owner -and $owner -ne $PID) { Stop-Process -Id $owner -Force } }'
-    ].join('; ');
-
-    try {
-        execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script], {
-            stdio: 'ignore',
-            windowsHide: true
-        });
-        console.log('[PORT CLEANUP] zwolniono porty 80/1600 przed startem 2016 debug');
-    } catch (err) {
-        console.log(`[PORT CLEANUP FAIL] ${err.message}`);
-    }
-};
-
-stopStaleLocalServers();
 require('./app');
 const localHostRules = [
     'MAP 127.0.0.1translations 127.0.0.1',
