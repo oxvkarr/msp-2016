@@ -1121,12 +1121,6 @@ const registrationAssetAlias = (cleanPath) => {
     if (dragonboneEyeShadowMatch) {
         return `swf/dragonbone_faceparts/eyeshadow/${dragonboneEyeShadowMatch[1]}/texture.swf`;
     }
-    if (/^swf\/tops\//.test(normalized)) {
-        return /(?:boy|male|_mf|maletop)/.test(normalized) ? 'swf/world/shopicons/tops_male.swf' : 'swf/world/shopicons/tops.swf';
-    }
-    if (/^swf\/bottoms\//.test(normalized)) {
-        return /(?:boy|male|_mf|maletop|bottoms_male)/.test(normalized) ? 'swf/world/shopicons/bottoms_male.swf' : 'swf/world/shopicons/bottoms.swf';
-    }
     return null;
 };
 
