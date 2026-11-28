@@ -1,6 +1,7 @@
 const { app, BrowserWindow, dialog, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
+try { require('dotenv').config({ path: path.join(__dirname, '.env') }); } catch (_) {}
 
 const flashPath = path.join(__dirname, 'pepflashplayer.dll');
 const debugLogPath = path.join(__dirname, 'msp-debug.log');
