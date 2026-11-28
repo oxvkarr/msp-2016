@@ -20,16 +20,14 @@ const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI || '';
 const mongoDbName = process.env.MONGODB_DB || 'msp_2016';
 const mongoStateCollection = process.env.MONGODB_STATE_COLLECTION || 'state';
 const defaultRemoteAssetBaseUrl = 'https://pub-2ec8e3c2f0a24e46ab1defac06482eb3.r2.dev';
-const officialMspAssetBaseUrl = (process.env.MSPCDN_ASSET_BASE_URL || 'https://assets.mspcdns.com/msp/103.1.40').replace(/\/+$/, '');
-const legacyMspAssetBaseUrl = 'http://cdn.moviestarplanet.com';
+// Oficjalne serwery MSP sa domyslnie WYLACZONE: wszystko idzie na prywatne serwery. Wlaczenie: MSPCDN_ASSET_BASE_URL.
+const officialMspAssetBaseUrl = (process.env.MSPCDN_ASSET_BASE_URL || '').replace(/\/+$/, '');
+const legacyMspAssetBaseUrl = process.env.ALLOW_LEGACY_MSP_CDN === '1' ? 'http://cdn.moviestarplanet.com' : '';
 const defaultRemoteGatewayUrl = 'https://msp-2016-api.onrender.com';
 const remoteAssetBaseUrl = (process.env.REMOTE_ASSET_BASE_URL || defaultRemoteAssetBaseUrl).replace(/\/+$/, '');
 const remoteAssetCacheEnabled = process.env.REMOTE_ASSET_CACHE === '1';
 const remoteGatewayUrl = (process.env.REMOTE_GATEWAY_URL || defaultRemoteGatewayUrl).replace(/\/+$/, '');
 const remoteGatewayTimeoutMs = Number(process.env.REMOTE_GATEWAY_TIMEOUT_MS || 15000);
-const realMspProxyEnabled = process.env.REAL_MSP_PROXY === '1';
-const realMspServer = (process.env.REAL_MSP_SERVER || 'pl').toLowerCase() === 'uk' ? 'gb' : (process.env.REAL_MSP_SERVER || 'pl').toLowerCase();
-const realMspGatewayUrl = `https://ws-${realMspServer}.mspapis.com/Gateway.aspx`;
 const isDebugMode = process.env.MSP_DEBUG === '1';
 const isServerOnly = process.env.MSP_SERVER_ONLY === '1' || process.argv.includes('--server');
 const useRemoteGateway = Boolean(remoteGatewayUrl) && !isServerOnly;
@@ -763,7 +761,7 @@ app.get(/^\/+assetconfig\.json$/i, async (req, res) => {
     const targets = [
         `${remoteAssetBaseUrl}/assetconfig.json`,
         `${remoteAssetBaseUrl}/msp/103.1.40/assetconfig.json`,
-        `${officialMspAssetBaseUrl}/assetconfig.json`
+        ...(officialMspAssetBaseUrl ? [`${officialMspAssetBaseUrl}/assetconfig.json`] : [])
     ];
     for (const targetUrl of targets) {
         try {
@@ -781,7 +779,7 @@ app.get(/^\/+msp\/+103\.1\.40\/+(?:assetconfig\.json)$/i, async (req, res) => {
     const targets = [
         `${remoteAssetBaseUrl}/msp/103.1.40/assetconfig.json`,
         `${remoteAssetBaseUrl}/assetconfig.json`,
-        `${officialMspAssetBaseUrl}/assetconfig.json`
+        ...(officialMspAssetBaseUrl ? [`${officialMspAssetBaseUrl}/assetconfig.json`] : [])
     ];
     for (const targetUrl of targets) {
         try {
@@ -940,12 +938,12 @@ const proxyGatewayRequest = (req, res, method, fallbackHandler) => {
             fallbackHandler(reason).catch((err) => {
                 log(`[REMOTE GATEWAY FALLBACK FAIL] ${method || ''} ${err.stack || err.message}`);
                 if (!res.headersSent) {
-                    res.status(502).type('text/plain').send('Remote gateway unavailable');
+                    res.status(503).set('Cache-Control', 'no-store').type('text/plain').send('Remote gateway unavailable');
                 }
             });
             return;
         }
-        res.status(502).type('text/plain').send('Remote gateway unavailable');
+        res.status(503).set('Cache-Control', 'no-store').type('text/plain').send('Remote gateway unavailable');
     };
     const proxyReq = client.request(targetUrl, {
         method: req.method,
@@ -985,74 +983,6 @@ const proxyGatewayRequest = (req, res, method, fallbackHandler) => {
     });
     proxyReq.end(body);
     log(`[REMOTE GATEWAY] ${method || ''} -> ${targetUrl.toString()}`);
-    return true;
-};
-
-const proxyRealMspApiRequest = (req, res, method, fallbackHandler) => {
-    if (!realMspProxyEnabled) return false;
-
-    const targetUrl = new URL(realMspGatewayUrl);
-    if (method) {
-        targetUrl.searchParams.set('method', method);
-    }
-    const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-    let settled = false;
-    const fallback = (reason) => {
-        if (settled || res.headersSent) return;
-        settled = true;
-        if (typeof fallbackHandler === 'function') {
-            fallbackHandler(reason).catch((err) => {
-                log(`[REAL MSP FALLBACK FAIL] ${method || ''} ${err.stack || err.message}`);
-                if (!res.headersSent) {
-                    res.status(502).type('text/plain').send('Real MSP gateway unavailable');
-                }
-            });
-            return;
-        }
-        res.status(502).type('text/plain').send('Real MSP gateway unavailable');
-    };
-
-    const proxyReq = https.request(targetUrl, {
-        method: 'POST',
-        headers: {
-            'referer': 'app:/cache/t1.bin/[[DYNAMIC]]/2',
-            'accept': 'text/xml, application/xml, application/xhtml+xml, text/html;q=0.9, text/plain;q=0.8, text/css, image/png, image/jpeg, image/gif;q=0.8, application/x-shockwave-flash, video/mp4;q=0.9, flv-application/octet-stream;q=0.8, video/x-flv;q=0.7, audio/mp4, application/futuresplash, */*;q=0.5, application/x-mpegURL',
-            'x-flash-version': '32,0,0,100',
-            'content-type': req.headers['content-type'] || 'application/x-amf',
-            'content-length': body.length,
-            'user-agent': 'Mozilla/5.0 (Windows; U; en) AppleWebKit/533.19.4 (KHTML, like Gecko) AdobeAIR/32.0',
-            'connection': 'Keep-Alive'
-        },
-        timeout: remoteGatewayTimeoutMs
-    }, (proxyRes) => {
-        const chunks = [];
-        proxyRes.on('data', (chunk) => chunks.push(chunk));
-        proxyRes.on('end', () => {
-            if (settled || res.headersSent) return;
-            const responseBody = Buffer.concat(chunks);
-            const statusCode = proxyRes.statusCode || 502;
-            if (statusCode >= 400) {
-                log(`[REAL MSP BAD STATUS] ${method || ''} status=${statusCode} bytes=${responseBody.length}`);
-                fallback(`real msp status ${statusCode}`);
-                return;
-            }
-            settled = true;
-            log(`[REAL MSP OK] ${method || ''} status=${statusCode} bytes=${responseBody.length}`);
-            res.status(statusCode);
-            res.set('Content-Type', proxyRes.headers['content-type'] || 'application/x-amf');
-            res.send(responseBody);
-        });
-    });
-
-    proxyReq.on('error', (err) => {
-        log(`[REAL MSP FAIL] ${targetUrl.toString()} ${err.message}`);
-        fallback(err.message);
-    });
-    proxyReq.on('timeout', () => {
-        proxyReq.destroy(new Error('Real MSP gateway timeout'));
-    });
-    proxyReq.end(body);
-    log(`[REAL MSP] ${method || ''} -> ${targetUrl.toString()}`);
     return true;
 };
 
@@ -1106,7 +1036,7 @@ const registrationAssetAlias = (cleanPath) => {
 
 const legacyMspAssetCandidates = (cleanPath, query) => {
     const normalized = decodeURIComponent(String(cleanPath || '')).replace(/\\/g, '/').toLowerCase();
-    if (!/^swf\/(?:animations|faceparts)\/.+\.swf$/.test(normalized)) {
+    if (!legacyMspAssetBaseUrl || !/^swf\/(?:animations|faceparts)\/.+\.swf$/.test(normalized)) {
         return [];
     }
     return [
@@ -3374,19 +3304,13 @@ const handleLocalGatewayRequest = async (req, res, fallbackReason = '') => {
     }
 };
 
-app.all('/Gateway.aspx', async (req, res) => {
+app.all('/Gateway.aspx', (req, res) => {
     const method = req.query.method || '';
-    if (requirePersistentAccounts && !mongoDatabase &&
-        /^(Login2?|CreateNewUser(?:Old)?|SaveBirthInfoWithTicket)$/i.test(methodLeaf(method))) {
-        return res.status(503).set('Cache-Control', 'no-store').json({ error: 'accounts_unavailable' });
+    // Konta, postacie i rozgrywka sa obslugiwane WYLACZNIE przez centralne API (MongoDB).
+    // Brak lokalnego fallbacku: gdy backend nie dziala, klient dostaje prawdziwy blad.
+    if (!remoteGatewayUrl || !proxyGatewayRequest(req, res, method)) {
+        res.status(503).set('Cache-Control', 'no-store').type('text/plain').send('Backend not configured');
     }
-    if (proxyRealMspApiRequest(req, res, method, (reason) => handleLocalGatewayRequest(req, res, reason))) {
-        return;
-    }
-    if (shouldProxyRemoteGateway(method) && proxyGatewayRequest(req, res, method, (reason) => handleLocalGatewayRequest(req, res, reason))) {
-        return;
-    }
-    await handleLocalGatewayRequest(req, res);
 });
 
 app.get('/getConfig', (req, res) => {
@@ -3426,8 +3350,6 @@ app.get('/api/health', (req, res) => {
         source: dbSource,
         mongoConnected: useRemoteGateway || Boolean(mongoClient && mongoDatabase),
         remoteGateway: useRemoteGateway ? remoteGatewayUrl : '',
-        realMspProxy: realMspProxyEnabled,
-        realMspServer,
         remoteAssets: Boolean(remoteAssetBaseUrl),
         locale: forcedLocale,
         serverTime: new Date().toISOString()

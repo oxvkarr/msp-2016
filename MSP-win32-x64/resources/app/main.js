@@ -48,10 +48,26 @@ const localHostRules = [
 
 app.commandLine.appendSwitch('ppapi-flash-path', flashPath);
 app.commandLine.appendSwitch('ppapi-flash-version', '32.0.0.465');
-app.commandLine.appendSwitch('no-sandbox');
-app.commandLine.appendSwitch('disable-web-security');
-app.commandLine.appendSwitch('ignore-certificate-errors');
-app.commandLine.appendSwitch('allow-running-insecure-content');
+app.commandLine.appendSwitch('no-sandbox'); // wymagane przez PPAPI Flash w Electronie 11
+// Dawne, szerokie wylaczenia zabezpieczen dzialaja tylko po jawnym MSP_LEGACY_SECURITY=1 (awaryjnie).
+const legacySecurity = process.env.MSP_LEGACY_SECURITY === '1';
+if (legacySecurity) {
+    app.commandLine.appendSwitch('disable-web-security');
+    app.commandLine.appendSwitch('ignore-certificate-errors');
+    app.commandLine.appendSwitch('allow-running-insecure-content');
+}
+// Certyfikaty ignorujemy wylacznie dla domen MSP przemapowanych na 127.0.0.1 (host-rules), nie dla calego internetu.
+const LOCALLY_MAPPED_HOSTS = /(^|\.)(mspapis\.com|mspcdns\.com|moviestarplanet\.[a-z.]+)$/i;
+app.on('certificate-error', (event, webContents, url, error, certificate, callback) => {
+    let host = '';
+    try { host = new URL(url).hostname; } catch (_) {}
+    if (host === '127.0.0.1' || host === 'localhost' || LOCALLY_MAPPED_HOSTS.test(host)) {
+        event.preventDefault();
+        callback(true);
+        return;
+    }
+    callback(false);
+});
 app.commandLine.appendSwitch('host-rules', localHostRules);
 if (useFiddlerProxy) {
     const proxyPac = [
@@ -242,9 +258,45 @@ function redirectExternalMspRequests() {
     });
 }
 
+// --- Dostepnosc centralnego backendu (Render darmowy plan potrafi sie budzic ~60 s) ---
+const BACKEND_URL = (process.env.REMOTE_GATEWAY_URL || 'https://msp-2016-api.onrender.com').replace(/\/+$/, '');
+const checkBackendOnce = () => new Promise((resolve) => {
+    const https = require('https');
+    const req = https.get(`${BACKEND_URL}/api/ready`, { timeout: 20000 }, (res) => {
+        res.resume();
+        resolve(res.statusCode === 200);
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve(false));
+});
+async function ensureBackendAvailable() {
+    for (;;) {
+        for (let i = 0; i < 4; i += 1) { // ok. 80 s na obudzenie serwera
+            if (await checkBackendOnce()) return true;
+            await new Promise((r) => setTimeout(r, 5000));
+        }
+        const { response } = await dialog.showMessageBox({
+            type: 'error',
+            title: 'MSP - brak polaczenia',
+            message: 'Nie mozna polaczyc sie z serwerem gry.',
+            detail: 'Serwer jest niedostepny lub baza danych nie odpowiada. Sprawdz internet i sprobuj ponownie za chwile. Konta i postepy sa zapisywane wylacznie na serwerze, wiec gra nie uruchomi sie bez polaczenia.',
+            buttons: ['Sprobuj ponownie', 'Zamknij'],
+            defaultId: 0,
+            cancelId: 1
+        });
+        if (response !== 0) return false;
+    }
+}
+
 async function createWindow() {
     const accepted = await ensureTermsAccepted();
     if (!accepted) {
+        app.quit();
+        return;
+    }
+
+    const backendOk = await ensureBackendAvailable();
+    if (!backendOk) {
         app.quit();
         return;
     }
@@ -258,9 +310,9 @@ async function createWindow() {
         title: isDebugMode ? 'MSP Private Server - Debug' : 'MSP',
         webPreferences: {
             plugins: true,
-            contextIsolation: false,
-            nodeIntegration: true,
-            webSecurity: false
+            contextIsolation: !legacySecurity,
+            nodeIntegration: legacySecurity,
+            webSecurity: !legacySecurity
         }
     });
 
