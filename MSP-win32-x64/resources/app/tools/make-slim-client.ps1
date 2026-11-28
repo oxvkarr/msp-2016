@@ -1,5 +1,6 @@
 param(
     [string]$OutputDir = "",
+    [ValidateSet("Player", "Dev")][string]$Flavor = "Player",
     [string]$RemoteGatewayUrl = "https://msp-2016.onrender.com",
     [string]$RemoteAssetBaseUrl = "https://pub-2ec8e3c2f0a24e46ab1defac06482eb3.r2.dev"
 )
@@ -11,7 +12,7 @@ $winDir = Resolve-Path (Join-Path $appDir "..\..")
 $repoDir = Resolve-Path (Join-Path $winDir "..")
 
 if ([string]::IsNullOrWhiteSpace($OutputDir)) {
-    $OutputDir = Join-Path $repoDir "dist\MSP-Client-Slim"
+    $OutputDir = Join-Path $repoDir "dist\MSP-2016-$Flavor"
 }
 
 $outputPath = [System.IO.Path]::GetFullPath($OutputDir)
@@ -23,7 +24,18 @@ if ($outputPath -eq $winPath -or $winPath.StartsWith($outputPath, [System.String
 }
 
 if (Test-Path -LiteralPath $outputPath) {
-    Remove-Item -LiteralPath $outputPath -Recurse -Force
+    throw "OutputDir already exists. Choose an empty destination: $outputPath"
+}
+$required = @(
+    (Join-Path $winDir "MSP.exe"),
+    (Join-Path $appDir "pepflashplayer.dll"),
+    (Join-Path $appDir "package-lock.json"),
+    (Join-Path $appDir "node_modules\express\package.json")
+)
+foreach ($file in $required) {
+    if (!(Test-Path -LiteralPath $file -PathType Leaf)) {
+        throw "Missing required Windows client input: $file"
+    }
 }
 New-Item -ItemType Directory -Path $outputPath | Out-Null
 
@@ -61,10 +73,8 @@ $appItems = @(
     "main.js",
     "package.json",
     "package-lock.json",
-    "msp-db.json",
     "logo.png",
     "pepflashplayer.dll",
-    "SAFlashPlayer10.exe",
     "README.md"
 )
 
@@ -75,100 +85,20 @@ foreach ($item in $appItems) {
     }
 }
 
-$targetTools = Join-Path $targetApp "tools"
-New-Item -ItemType Directory -Path $targetTools | Out-Null
-Copy-Item -LiteralPath (Join-Path $appDir "tools\upload-r2-assets.js") -Destination $targetTools -Force
-
 $nodeModules = Join-Path $appDir "node_modules"
 $targetModules = Join-Path $targetApp "node_modules"
 New-Item -ItemType Directory -Path $targetModules | Out-Null
-$prodModules = @(
-    "accepts",
-    "amfjs",
-    "array-flatten",
-    "body-parser",
-    "bson",
-    "bytes",
-    "content-disposition",
-    "content-type",
-    "cookie",
-    "cookie-signature",
-    "debug",
-    "depd",
-    "destroy",
-    "dotenv",
-    "ee-first",
-    "encodeurl",
-    "escape-html",
-    "etag",
-    "express",
-    "finalhandler",
-    "forwarded",
-    "fresh",
-    "http-errors",
-    "iconv-lite",
-    "inherits",
-    "ipaddr.js",
-    "media-typer",
-    "merge-descriptors",
-    "methods",
-    "memory-pager",
-    "mime",
-    "mime-db",
-    "mime-types",
-    "mongodb",
-    "mongodb-connection-string-url",
-    "ms",
-    "negotiator",
-    "object-inspect",
-    "on-finished",
-    "parseurl",
-    "path-to-regexp",
-    "proxy-addr",
-    "qs",
-    "range-parser",
-    "raw-body",
-    "safe-buffer",
-    "safer-buffer",
-    "send",
-    "serve-static",
-    "setprototypeof",
-    "side-channel",
-    "smart-buffer",
-    "socks",
-    "sparse-bitfield",
-    "statuses",
-    "toidentifier",
-    "tr46",
-    "type-is",
-    "unpipe",
-    "utils-merge",
-    "vary",
-    "webidl-conversions",
-    "whatwg-url"
-)
-
-foreach ($module in $prodModules) {
-    $src = Join-Path $nodeModules $module
-    if (Test-Path -LiteralPath $src) {
-        Copy-Item -LiteralPath $src -Destination (Join-Path $targetModules $module) -Recurse -Force
-    }
+Get-ChildItem -LiteralPath $nodeModules | Where-Object { $_.Name -notin @("electron", "@electron", ".bin") } | ForEach-Object {
+    Copy-Item -LiteralPath $_.FullName -Destination $targetModules -Recurse -Force
 }
-
-# Keep the release robust: copy all installed runtime packages, then remove
-# Electron's npm package because the shipped MSP.exe already contains Electron.
-Remove-Item -LiteralPath $targetModules -Recurse -Force
-New-Item -ItemType Directory -Path $targetModules | Out-Null
-Copy-Item -Path (Join-Path $nodeModules "*") -Destination $targetModules -Recurse -Force
-foreach ($devModule in @("electron", "@electron")) {
-    $target = Join-Path $targetModules $devModule
-    if (Test-Path -LiteralPath $target) {
-        Remove-Item -LiteralPath $target -Recurse -Force
-    }
+if ($Flavor -eq "Dev") {
+    Rename-Item -LiteralPath (Join-Path $outputPath "MSP.exe") -NewName "MSP-Debug.exe"
 }
+$launcher = if ($Flavor -eq "Dev") { "MSP-Debug.exe" } else { "MSP.exe" }
+$debugFlag = if ($Flavor -eq "Dev") { 1 } else { 0 }
 
 $envContent = @"
-MSP_DEBUG=0
+MSP_DEBUG=$debugFlag
 MSP_SERVER_ONLY=0
 MSP_LOCALE=pl_PL
 REMOTE_GATEWAY_URL=$RemoteGatewayUrl
@@ -182,9 +112,9 @@ $readme = @"
 MSP Client Slim
 
 Uruchamianie:
-1. Odpal MSP.exe.
+1. Uruchom $launcher.
 2. Zaakceptuj komunikat prywatnego serwera.
-3. Zaloguj sie testowym kontem admin/admin albo kontem z prywatnej bramy.
+3. Zaloguj sie kontem z API projektu 2016.
 
 Ten klient nie trzyma duzego lokalnego katalogu public/ ani asset-cache.
 Assety pobiera z Cloudflare/R2:
