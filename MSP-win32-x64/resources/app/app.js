@@ -22,7 +22,7 @@ const mongoStateCollection = process.env.MONGODB_STATE_COLLECTION || 'state';
 const defaultRemoteAssetBaseUrl = 'https://pub-2ec8e3c2f0a24e46ab1defac06482eb3.r2.dev';
 const officialMspAssetBaseUrl = (process.env.MSPCDN_ASSET_BASE_URL || 'https://assets.mspcdns.com/msp/103.1.40').replace(/\/+$/, '');
 const legacyMspAssetBaseUrl = 'http://cdn.moviestarplanet.com';
-const defaultRemoteGatewayUrl = '';
+const defaultRemoteGatewayUrl = 'https://msp-2016-api.onrender.com';
 const remoteAssetBaseUrl = (process.env.REMOTE_ASSET_BASE_URL || defaultRemoteAssetBaseUrl).replace(/\/+$/, '');
 const remoteAssetCacheEnabled = process.env.REMOTE_ASSET_CACHE === '1';
 const remoteGatewayUrl = (process.env.REMOTE_GATEWAY_URL || defaultRemoteGatewayUrl).replace(/\/+$/, '');
@@ -38,9 +38,9 @@ const isCreateNewUserMethod = (method) => /MovieStarPlanet\.WebService\.User\.(A
 const isLoginMethod = (method) => /MovieStarPlanet\.WebService\.User\.(AMFUserServiceWeb|AMFUserService)\.Login$/i.test(method || '');
 
 const shouldProxyRemoteGateway = (method) => {
-    // Pelny lokalny flow konta: kreator, CreateNewUser, runway i Login zostaja w tym app.js.
-    // Assety nadal moga byc pobierane z R2 przez remoteAssetBaseUrl.
-    return false;
+    // Wszystkie operacje AMF dotyczace kont, postaci i rozgrywki ida do centralnego API.
+    // Lokalny serwer obsluguje tylko Flash, assety i pliki statyczne.
+    return true;
 };
 const configuredPort = process.env.PORT || process.env.MSP_PORT || '';
 const requirePersistentAccounts = process.env.RENDER === 'true' || (isServerOnly && Boolean(process.env.PORT));
