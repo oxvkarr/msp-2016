@@ -1253,6 +1253,7 @@ function registerClothes() {
     if (!REGISTER_CATEGORY_IDS.has(Number(c.ClothesCategoryId))) continue;
     out.push(c);
   }
+  console.log('[REGISTER] registerClothes() returned ' + out.length + ' items, CLOTHES_CATALOG size=' + Object.keys(CLOTHES_CATALOG).length);
   return out;
 }
 
@@ -11748,3 +11749,4 @@ router.clothesCategoryMeta = clothesCategoryMeta;
 router.categoriesSharingSlot = categoriesSharingSlot;
 router.clothesCategoryTable = () => Object.entries(CLOTHES_CATEGORY_META)
   .map(([id, m]) => ({ id: Number(id), name: m.Name, slotTypeId: m.SlotTypeId, slotName: m.SlotTypeName }));
+
