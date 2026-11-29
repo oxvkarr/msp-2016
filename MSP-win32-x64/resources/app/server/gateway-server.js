@@ -11680,7 +11680,28 @@ const catalogReadyPromise = (async () => {
       `nose=${counts.nose.length} mouth=${counts.mouth.length}`);
   } catch (e) {
 
-    console.error(`[CATALOG] hydration failed, using built-in items only: ${e.message}`);
+    console.error(`[CATALOG] hydration failed: ${e.message}`);
+    // Fallback: load catalog directly from content.json without MongoDB
+    try {
+      const fs = require('fs');
+      const path = require('path');
+      const seedPath = path.join(__dirname, '..', '..', '..', '..', 'seed', 'msp2016', 'content.json');
+      if (fs.existsSync(seedPath)) {
+        const EJSON = require('bson').EJSON;
+        const seed = EJSON.parse(fs.readFileSync(seedPath, 'utf8'));
+        const items = Array.isArray(seed.catalog_items) ? seed.catalog_items : [];
+        if (items.length > 0) {
+          const rows = items.map((d) => ({ ...d }));
+          const counts = applyCatalogRows(rows);
+          catalogReady = true;
+          catalogHydratedFromStore = false;
+          console.log(`[CATALOG] loaded from content.json (no DB): cloth=${counts.cloth.length} eye=${counts.eye.length} nose=${counts.nose.length} mouth=${counts.mouth.length}`);
+          return;
+        }
+      }
+    } catch (fallbackErr) {
+      console.error(`[CATALOG] fallback from content.json failed: ${fallbackErr.message}`);
+    }
     catalogReady = true;
   }
 })();
