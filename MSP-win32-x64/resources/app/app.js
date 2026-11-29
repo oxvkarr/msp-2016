@@ -3480,6 +3480,16 @@ app.get('*.json', (req, res, next) => {
     }
     next();
 });
+// Fallback for missing SWF files (return blank SWF instead of 404)
+const emptySwfPayload = Buffer.from('RldTBhIAAAAwCgCgAAwBAAAA', 'base64');
+app.get('*.swf', (req, res, next) => {
+    const fullPath = path.join(publicPath, req.path);
+    if (!fs.existsSync(fullPath)) {
+        log([SWF-STUB]  -> blank placeholder SWF);
+        return res.type('application/x-shockwave-flash').send(emptySwfPayload);
+    }
+    next();
+});
 app.use((req, res) => {
     log(`[MISS] ${req.method} ${req.url}`);
     res.status(404).type('text/plain').send(`Missing local file/route: ${req.url}`);
