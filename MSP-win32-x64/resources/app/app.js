@@ -3475,9 +3475,9 @@ app.get('/api/health', (req, res) => {
 app.get('*.json', (req, res, next) => {
     const fullPath = path.join(publicPath, req.path);
     if (!fs.existsSync(fullPath) && req.path.includes('dragonbone')) {
-        log(`[FIX] Generuję pusty szkielet dla: ${req.url}`);
-        return res.json({}); // Zwraca pusty obiekt zamiast błędu 404
-    }
+        log('[FIX] Brakujacy szkielet: ' + req.url + ' -> proba pobrania z CDN');
+        const cdnUrl = 'http://cdn.moviestarplanet.com' + req.path;
+        return res.redirect(302, cdnUrl);
     next();
 });
 // Fallback for missing SWF files (return blank SWF instead of 404)
