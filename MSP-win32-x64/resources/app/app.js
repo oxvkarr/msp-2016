@@ -2782,6 +2782,36 @@ const inferGender = (filename) => {
 };
 
 const buildClothesCatalog = () => {
+    // Load full catalog from content.json (MSP 2016) instead of walking swf/stuff
+    try {
+        const seedPath = path.join(__dirname, 'seed', 'msp2016', 'content.json');
+        if (fs.existsSync(seedPath)) {
+            const EJSON = require('bson').EJSON;
+            const seed = EJSON.parse(fs.readFileSync(seedPath, 'utf8'));
+            const items = Array.isArray(seed.catalog_items) ? seed.catalog_items : [];
+            const cloths = items.filter((i) => i.kind === 'cloth');
+            if (cloths.length > 0) {
+                return cloths.map((c) => ({
+                    id: c.id,
+                    swf: c.swf,
+                    filename: c.filename || c.swf,
+                    slotTypeId: c.categoryId,
+                    gender: c.regNewUser === 1 ? 'Female' : c.regNewUser === 2 ? 'Male' : 'Female',
+                    colors: c.colors || '',
+                    name: c.name,
+                    categoryId: c.categoryId,
+                    price: c.price,
+                    diamondsPrice: c.diamondsPrice,
+                    shopId: c.shopId,
+                    regNewUser: c.regNewUser,
+                    hidden: c.hidden,
+                }));
+            }
+        }
+    } catch (e) {
+        log(`[DB] Failed to load content.json: ${e.message}`);
+    }
+    // Fallback: walk swf/stuff
     const stuffDir = path.join(publicPath, 'swf', 'stuff');
     return walkFiles(stuffDir, (filePath) => filePath.toLowerCase().endsWith('.swf'), 800)
         .map((filePath, index) => {
