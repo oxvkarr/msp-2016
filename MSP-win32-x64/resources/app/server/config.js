@@ -235,7 +235,7 @@ const config = {
   rtmpPort: intSetting('MSP2016_RTMP_PORT', 'rtmpPort', 1935),
   xmppPort: intSetting('XMPP_PORT', 'xmppPort', 5222),
   gatewayPort: intSetting('MSP2016_DEV_PORT', 'gatewayPort', 1600),
-  httpPort: intSetting('PORT', 'httpPort', 80),
+  httpPort: intSetting('MSP_PORT', 'httpPort', intSetting('PORT', 'httpPort', 80)),
   httpsPort: intSetting('MSP2016_HTTPS_PORT', 'httpsPort', 443),
 
  
