@@ -14,7 +14,7 @@ const PUBLIC_DIR = path.join(ROOT, 'MSP-win32-x64', 'resources', 'app', 'public'
 // Try to load AWS SDK from node_modules
 let S3Client, PutObjectCommand;
 try {
-  ({ S3Client, PutObjectCommand } = require(path.join(ROOT, 'MSP-win32-x64', 'resources', 'app', 'node_modules', '@aws-sdk', 'client-s3')));
+  ({ S3Client, PutObjectCommand } = require('@aws-sdk/client-s3'));
 } catch (e) {
   console.error('AWS SDK not found. Install: npm install @aws-sdk/client-s3');
   process.exit(1);
@@ -102,4 +102,5 @@ async function main() {
 }
 
 main().catch(e => { console.error(e); process.exit(1); });
+
 
