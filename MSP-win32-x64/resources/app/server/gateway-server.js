@@ -11652,7 +11652,7 @@ const catalogReadyPromise = (async () => {
       try {
         const fs = require('fs');
         const path = require('path');
-        const seedPath = path.join(__dirname, '..', '..', '..', '..', '..', 'seed', 'msp2016', 'content.json');
+        const seedPath = path.join(__dirname, '..', '..', '..', '..', 'seed', 'msp2016', 'content.json');
         if (fs.existsSync(seedPath)) {
           const EJSON = require('bson').EJSON;
           const seed = EJSON.parse(fs.readFileSync(seedPath, 'utf8'));
