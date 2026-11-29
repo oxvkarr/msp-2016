@@ -1,0 +1,6 @@
+{
+  "name": "msp2016-shell",
+  "version": "0.1.0",
+  "description": "MSP 2016 desktop shell",
+  "main": "main.js"
+}
