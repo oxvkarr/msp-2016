@@ -2825,6 +2825,7 @@ const buildClothesCatalog = () => {
                 colors: '0xffffff,0x222222'
             };
         });
+            log([DB] Loaded  clothes from content.json);
 };
 
 const defaultDb = () => ({
