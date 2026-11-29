@@ -1,17 +1,12 @@
 'use strict';
 
-// upload-r2-assets.js
-// Uploads all files from app/public/ to Cloudflare R2 bucket.
-// Usage: node tools/upload-r2-assets.js
-// Env: R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_URL
-
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const PUBLIC_DIR = path.join(ROOT, 'MSP-win32-x64', 'resources', 'app', 'public');
 
-// Try to load AWS SDK from node_modules
+const PUBLIC_DIR = process.env.PUBLIC_DIR || 'C:/Users/oskar/AppData/Local/Temp/opencode/msp2016_extracted/MSP2016/app/public';
+
 let S3Client, PutObjectCommand;
 try {
   ({ S3Client, PutObjectCommand } = require('@aws-sdk/client-s3'));
@@ -84,23 +79,21 @@ function guessContentType(filePath) {
 
 async function main() {
   if (!fs.existsSync(PUBLIC_DIR)) {
-    console.error(`Public dir not found: ${PUBLIC_DIR}`);
+    console.error('Public dir not found: ' + PUBLIC_DIR);
     process.exit(1);
   }
   const files = walkDir(PUBLIC_DIR);
-  console.log(`[R2] found ${files.length} files to upload`);
+  console.log('[R2] found ' + files.length + ' files to upload');
   let uploaded = 0;
   for (const f of files) {
     try {
       await uploadFile(f);
       uploaded++;
     } catch (e) {
-      console.error(`[R2] failed ${f}: ${e.message}`);
+      console.error('[R2] failed ' + f + ': ' + e.message);
     }
   }
-  console.log(`[R2] done: ${uploaded}/${files.length} uploaded`);
+  console.log('[R2] done: ' + uploaded + '/' + files.length + ' uploaded');
 }
 
 main().catch(e => { console.error(e); process.exit(1); });
-
-
