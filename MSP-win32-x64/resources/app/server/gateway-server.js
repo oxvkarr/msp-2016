@@ -1184,44 +1184,70 @@ function registerFaceParts(catalog, spec, kind) {
     seen.add(id);
     picked.push(withRegNewUser(item, gender));
   };
+
+  // Try hardcoded IDs first
   for (const id of spec.female || []) add(id, REGNEWUSER.FEMALE);
   for (const id of spec.male || []) add(id, REGNEWUSER.MALE);
   for (const id of spec.both || []) add(id, REGNEWUSER.UNISEX);
+
+  // If no items were picked (hardcoded IDs don't exist), fall back to dynamic selection
+  if (picked.length === 0) {
+    const items = Object.values(catalog);
+    // Female
+    const femaleItems = items.filter((i) => Number(i.RegNewUser) === REGNEWUSER.FEMALE || Number(i.RegNewUser) === REGNEWUSER.UNISEX).slice(0, 3);
+    for (const item of femaleItems) {
+      const id = Number(item[FACE_ID_FIELD[kind]]);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      picked.push(withRegNewUser(item, REGNEWUSER.FEMALE));
+    }
+    // Male
+    const maleItems = items.filter((i) => Number(i.RegNewUser) === REGNEWUSER.MALE || Number(i.RegNewUser) === REGNEWUSER.UNISEX).slice(0, 3);
+    for (const item of maleItems) {
+      const id = Number(item[FACE_ID_FIELD[kind]]);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      picked.push(withRegNewUser(item, REGNEWUSER.MALE));
+    }
+  }
+
   return picked;
 }
 
 function registerClothes() {
   const out = [];
   const seen = new Set();
-  for (const [group, spec] of Object.entries(REGISTER_PICKER)) {
-    if (group === 'eyes' || group === 'noses' || group === 'mouths') continue;
-    const categories = REGISTER_CLOTHES_GROUPS[group];
-    const add = (id, gender) => {
-      if (seen.has(id)) return;
-      const item = CLOTHES_CATALOG[id];
-      if (!item) {
-        console.log(`[REGISTER] ${group} id ${id} is not in the catalog, skipped`);
-        return;
+
+  // Dynamic selection: pick items from the full catalog for the character creator.
+  // Instead of hardcoded IDs (which may not exist in the full catalog),
+  // select the first N non-hidden items per category group per gender.
+  const groups = [
+    { name: 'hair', cats: [1, 5], count: 9 },
+    { name: 'tops', cats: [2, 6, 7], count: 9 },
+    { name: 'bottoms', cats: [3, 8, 9, 60, 61], count: 9 },
+    { name: 'footwear', cats: [10, 11, 12, 70, 71], count: 7 },
+    { name: 'headwear', cats: [13, 14, 15], count: 5 },
+  ];
+
+  for (const { cats, count } of groups) {
+    for (const gender of [REGNEWUSER.FEMALE, REGNEWUSER.MALE]) {
+      const candidates = Object.values(CLOTHES_CATALOG).filter((c) =>
+        cats.includes(Number(c.ClothesCategoryId)) &&
+        (Number(c.RegNewUser) === gender || Number(c.RegNewUser) === REGNEWUSER.UNISEX) &&
+        !isHiddenShopCloth(c)
+      );
+      let added = 0;
+      for (const item of candidates) {
+        if (added >= count) break;
+        if (seen.has(Number(item.ClothesId))) continue;
+        seen.add(Number(item.ClothesId));
+        out.push(withRegNewUser(item, gender));
+        added++;
       }
-      if (!categories.includes(Number(item.ClothesCategoryId))) {
-        console.log(`[REGISTER] ${group} id ${id} is category ${item.ClothesCategoryId}, `
-          + `not a ${group} item, skipped`);
-        return;
-      }
-      if (isHiddenShopCloth(item)) {
-        console.log(`[REGISTER] ${group} id ${id} is hidden-shop only, skipped`);
-        return;
-      }
-      seen.add(id);
-      out.push(withRegNewUser(item, gender));
-    };
-    for (const id of spec.female || []) add(id, REGNEWUSER.FEMALE);
-    for (const id of spec.male || []) add(id, REGNEWUSER.MALE);
-    for (const id of spec.both || []) add(id, REGNEWUSER.UNISEX);
+    }
   }
 
-
-
+  // Also add shop clothes with showInRegister
   for (const c of clothesShopClothes()) {
     if (c.showInRegister !== true || seen.has(Number(c.ClothesId))) continue;
     if (!REGISTER_CATEGORY_IDS.has(Number(c.ClothesCategoryId))) continue;
