@@ -2791,6 +2791,7 @@ const buildClothesCatalog = () => {
             const items = Array.isArray(seed.catalog_items) ? seed.catalog_items : [];
             const cloths = items.filter((i) => i.kind === 'cloth');
             if (cloths.length > 0) {
+                log(`[DB] Loaded ${cloths.length} clothes from content.json`);
                 return cloths.map((c) => ({
                     id: c.id,
                     swf: c.swf,
@@ -2825,7 +2826,6 @@ const buildClothesCatalog = () => {
                 colors: '0xffffff,0x222222'
             };
         });
-            log([DB] Loaded  clothes from content.json);
 };
 
 const defaultDb = () => ({
