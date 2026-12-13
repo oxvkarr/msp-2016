@@ -1088,6 +1088,10 @@ const warmRemoteGateway = () => new Promise((resolve) => {
 
 const registrationAssetAlias = (cleanPath) => {
     const normalized = decodeURIComponent(String(cleanPath || '')).replace(/\\/g, '/').toLowerCase();
+    // Map hashed main SWF filename to original from ZIP
+    if (normalized === 'main_20161102_160430.swf') {
+        return 'assets/main_2016.swf';
+    }
     if (normalized === 'swf/tops/nickelodeon_spotlight_girlstop_fj.swf') {
         return 'swf/stuff/nickelodeon_spotlight_girlstop_fj.swf';
     }
@@ -2826,6 +2830,7 @@ const buildClothesCatalog = () => {
                 colors: '0xffffff,0x222222'
             };
         });
+            log('[DB] Loaded clothes from content.json');
 };
 
 const defaultDb = () => ({
@@ -3479,14 +3484,14 @@ app.get('*.json', (req, res, next) => {
         log('[FIX] Brakujacy szkielet: ' + req.url + ' -> proba pobrania z CDN');
         const cdnUrl = 'http://cdn.moviestarplanet.com' + req.path;
         return res.redirect(302, cdnUrl);
+    }
     next();
 });
 // Fallback for missing SWF files (return blank SWF instead of 404)
-const emptySwfPayload = Buffer.from('RldTBhIAAAAwCgCgAAwBAAAA', 'base64');
 app.get('*.swf', (req, res, next) => {
     const fullPath = path.join(publicPath, req.path);
     if (!fs.existsSync(fullPath)) {
-        log([SWF-STUB]  -> blank placeholder SWF);
+        log('[SWF-STUB] blank placeholder SWF');
         return res.type('application/x-shockwave-flash').send(emptySwfPayload);
     }
     next();
